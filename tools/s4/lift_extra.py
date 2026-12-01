@@ -116,7 +116,7 @@ def lift_one(va: int, end: int, image: bytes, lldir: Path, anchor: int | None = 
     seed = "" if anchor is None else f" --entry_address {va:#x}"
     inner = (f"mount --bind {C.REMILL_PREFIX} /usr/local && /usr/local/bin/remill-lift-14 "
              f"--arch x86 --os windows --address {lo:#x}{seed} --bytes {raw.hex()} --ir_out {ll}")
-    cmd = ["unshare", "-Urm", "--propagation", "unchanged", "sh", "-c", inner]
+    cmd = C.remill_cmd(inner)
     t0 = time.time()
     try:
         p = subprocess.run(cmd, capture_output=True, text=True, timeout=900)

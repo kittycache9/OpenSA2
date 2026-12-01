@@ -77,7 +77,7 @@ def lift_one(job: tuple[int, int, int, str, str]) -> dict:
     ll = _LLDIR / f"sub_{va:08X}.ll"
     inner = (f"mount --bind {C.REMILL_PREFIX} /usr/local && /usr/local/bin/remill-lift-14 "
              f"--arch x86 --os windows --address {va:#x} --bytes {raw.hex()} --ir_out {ll}")
-    cmd = ["unshare", "-Urm", "--propagation", "unchanged", "sh", "-c", inner]
+    cmd = C.remill_cmd(inner)
     t0 = time.time()
     try:
         p = subprocess.run(cmd, capture_output=True, text=True, timeout=900)

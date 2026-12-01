@@ -6,7 +6,7 @@ To play the experimental prebuilt version, follow the [download and setup guide]
 
 ## Set up the checkout
 
-Use a Linux development machine with Bash, GCC, a C++17 compiler available as `g++`, Binutils, and Bubblewrap. The sandbox cases use `bwrap` and require working unprivileged user namespaces. Python 3.13 matches the current development environment. Install your distribution's Python virtual-environment package if `python3 -m venv` reports that `ensurepip` is missing. The commands below run from the repository root.
+Use a Linux development machine with Bash, GCC, a C++17 compiler available as `g++`, Binutils, and Bubblewrap. The sandbox cases use `bwrap` and require working unprivileged user namespaces. Python 3.13 matches the current development environment. Install your distribution's Python virtual-environment package if `python3 -m venv` reports that `ensurepip` is missing. The commands below run from the repository root. For the experimental macOS build on Apple Silicon, follow the [macOS guide](macos.md) instead.
 
 1. Clone the repository.
 

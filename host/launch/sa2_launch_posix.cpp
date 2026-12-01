@@ -1,5 +1,10 @@
 // sa2_launch_posix.cpp: sa2_launch_platform.h on Linux (and any POSIX host).
 #include "sa2_launch_platform.h"
+#if defined(__APPLE__)
+#include "../sa2_apple_compat.h"
+#define pipe2(p, flags) sa2_pipe_cloexec(p)
+#define poll(f, n, t) sa2_poll_select(f, n, t)
+#endif
 
 #include <cerrno>
 #include <csignal>
@@ -281,7 +286,11 @@ uint32_t process_id() { return uint32_t(getpid()); }
 
 std::string self_dir() {
     char buf[PATH_MAX];
+#if defined(__APPLE__)
+    ssize_t n = sa2_self_exe(buf, sizeof buf);
+#else
     ssize_t n = readlink("/proc/self/exe", buf, sizeof buf - 1);
+#endif
     if (n <= 0) return "";
     buf[n] = 0;
     std::string p(buf);

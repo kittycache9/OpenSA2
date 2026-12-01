@@ -43,6 +43,9 @@
 //   SA2_D3D9GPU_SHADER_FAULT a translator fault for the R1 canonical diff's controls
 //                        (d9g_shader_internal.h); honoured only in a test run, and otherwise every
 //                        shader's translation is refused by name
+#if defined(__APPLE__)
+#include "../sa2_apple_compat.h"
+#endif
 #include "d9g.h"
 
 #include "sha256.h"
@@ -174,6 +177,12 @@ extern "C" IDirect3D9* Direct3DCreate9(UINT sdk_version) {
         const DWORD n = GetModuleFileNameW(nullptr, self, DWORD(sizeof self / sizeof self[0]));
         if (n > 0 && n < sizeof self / sizeof self[0]) {
             r.library_path = std::filesystem::path(std::wstring(self, n)).string();
+            r.library_sha256 = sha256_file(r.library_path);
+        }
+#elif defined(__APPLE__)
+        char self[4096];   // macOS: dyld's path of this executable
+        if (sa2_self_exe(self, sizeof self) > 0) {
+            r.library_path = self;
             r.library_sha256 = sha256_file(r.library_path);
         }
 #else

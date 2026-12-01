@@ -48,7 +48,7 @@ The stream contract is in `host/sa2_stream.h`. Its writer is `host/sa2_present_r
 
 The default renderer, `host/d3d9gpu/`, maps recorded Direct3D 9 behavior to SDL3's GPU API. Shader translation uses DXVK and dxbc-spirv code. Linux also has a DXVK Native player, which provides a reference renderer for comparisons.
 
-SDL3 provides the window, audio device, and host input. Android adds an app lifecycle and touch overlay around the same player and stream. A future macOS port still needs platform work and validation.
+SDL3 provides the window, audio device, and host input. Android adds an app lifecycle and touch overlay around the same player and stream. The experimental macOS build runs the same player on Vulkan through MoltenVK, from a minimal app bundle (see the [macOS guide](macos.md)).
 
 ## Verification and its limits
 

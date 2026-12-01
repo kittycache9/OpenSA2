@@ -190,7 +190,9 @@ def identity(args):
         return real
 
     cxx = resolve_compiler(args.compiler)
-    version = subprocess.run([cxx, "-dumpfullversion"], capture_output=True, text=True, check=True).stdout.strip()
+    # Apple clang has no -dumpfullversion (GCC's); macOS asks for -dumpversion.
+    flag = "-dumpversion" if sys.platform == "darwin" else "-dumpfullversion"
+    version = subprocess.run([cxx, flag], capture_output=True, text=True, check=True).stdout.strip()
     archive = os.path.realpath(args.archive)
     data = Path(archive).read_bytes()
     if data.startswith(b"!<thin>\n"):

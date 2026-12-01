@@ -89,7 +89,7 @@ def lift_one(owner: int, end: int, entry: int, lldir: Path, image: bytes) -> dic
     inner = (f"mount --bind {C.REMILL_PREFIX} /usr/local && /usr/local/bin/remill-lift-14 "
              f"--arch x86 --os windows --address {owner:#x} --entry_address {entry:#x} "
              f"--bytes {raw.hex()} --ir_out {ll}")
-    cmd = ["unshare", "-Urm", "--propagation", "unchanged", "sh", "-c", inner]
+    cmd = C.remill_cmd(inner)
     t0 = time.time()
     try:
         p = subprocess.run(cmd, capture_output=True, text=True, timeout=900)
