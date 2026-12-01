@@ -2,6 +2,9 @@
 #ifndef _WIN32
 
 #include "sa2_platform.h"
+#if defined(__APPLE__)
+#include "../sa2_apple_compat.h"
+#endif
 
 #include <dirent.h>
 #include <fcntl.h>
@@ -31,7 +34,11 @@ bool stat_path(const std::string& path, Stat& out) {
     out.is_dir = S_ISDIR(st.st_mode);
     out.is_file = S_ISREG(st.st_mode);
     out.size = uint64_t(st.st_size);
+#if defined(__APPLE__)
+    out.mtime_ns = int64_t(st.st_mtimespec.tv_sec) * 1000000000LL + st.st_mtimespec.tv_nsec;
+#else
     out.mtime_ns = int64_t(st.st_mtim.tv_sec) * 1000000000LL + st.st_mtim.tv_nsec;
+#endif
     return true;
 }
 
@@ -229,6 +236,10 @@ std::string self_exe_path() {
     ssize_t n = ::readlink("/proc/self/exe", buf, sizeof buf - 1);
     if (n <= 0) return {};
     buf[n] = 0;
+    return buf;
+#elif defined(__APPLE__)
+    char buf[PATH_MAX];
+    if (sa2_self_exe(buf, sizeof buf) <= 0) return {};
     return buf;
 #else
     return {};

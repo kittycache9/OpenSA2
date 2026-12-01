@@ -822,8 +822,9 @@ def shim_names(obj: Path) -> frozenset[str]:
     p = subprocess.run(["nm", "-g", "--defined-only", str(obj)], capture_output=True, text=True)
     if p.returncode:
         raise RuntimeError(f"nm {obj}: {p.stderr.strip()[:200]}")
-    names = frozenset(f[-1] for l in p.stdout.splitlines() if len(f := l.split()) >= 2
-                      and f[-2] == "T" and f[-1].startswith(SHIM_PREFIXES))
+    strip = (lambda s: s[1:] if s.startswith("_") else s) if sys.platform == "darwin" else (lambda s: s)
+    names = frozenset(strip(f[-1]) for l in p.stdout.splitlines() if len(f := l.split()) >= 2
+                      and f[-2] == "T" and strip(f[-1]).startswith(SHIM_PREFIXES))
     if not any(n.startswith("sa2_df80_") for n in names):
         raise RuntimeError(f"{obj} defines no sa2_df80_ function: not the double mode's shims")
     return names

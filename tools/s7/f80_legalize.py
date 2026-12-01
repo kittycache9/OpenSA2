@@ -658,11 +658,16 @@ RE_SOFT_FP = re.compile(
     r"|(?:mul|div)(?:xc|tc)3)$")
 
 
+def macho_name(sym: str) -> str:
+    """A symbol as the C source names it: Mach-O objects (the macOS port) prefix one underscore."""
+    return sym[1:] if sys.platform == "darwin" and sym.startswith("_") else sym
+
+
 def nm_undefined(obj: Path) -> list[str]:
     p = subprocess.run(["nm", "-u", str(obj)], capture_output=True, text=True)
     if p.returncode:
         raise RuntimeError(f"nm {obj}: {p.stderr.strip()[:200]}")
-    return sorted({l.split()[-1] for l in p.stdout.splitlines() if l.strip()})
+    return sorted({macho_name(l.split()[-1]) for l in p.stdout.splitlines() if l.strip()})
 
 
 def shim_names(obj: Path) -> frozenset[str]:
@@ -670,8 +675,8 @@ def shim_names(obj: Path) -> frozenset[str]:
     p = subprocess.run(["nm", "-g", "--defined-only", str(obj)], capture_output=True, text=True)
     if p.returncode:
         raise RuntimeError(f"nm {obj}: {p.stderr.strip()[:200]}")
-    names = frozenset(f[-1] for l in p.stdout.splitlines() if len(f := l.split()) >= 2
-                      and f[-2] == "T" and f[-1].startswith(SHIM_PREFIXES))
+    names = frozenset(macho_name(f[-1]) for l in p.stdout.splitlines() if len(f := l.split()) >= 2
+                      and f[-2] == "T" and macho_name(f[-1]).startswith(SHIM_PREFIXES))
     if not names:
         raise RuntimeError(f"{obj} defines no sa2_lf80_/sa2_x87_ function")
     return names

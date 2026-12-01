@@ -102,7 +102,11 @@ std::string sdl_library(const std::string& bin_dir) {
     return bin_dir + "/SDL3.dll";
 #else
     const size_t cut = bin_dir.find_last_of('/');
+#if defined(__APPLE__)
+    return (cut == std::string::npos ? std::string(".") : bin_dir.substr(0, cut)) + "/lib/libSDL3.0.dylib";
+#else
     return (cut == std::string::npos ? std::string(".") : bin_dir.substr(0, cut)) + "/lib/libSDL3.so.0";
+#endif
 #endif
 }
 

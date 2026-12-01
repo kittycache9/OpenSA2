@@ -317,6 +317,9 @@
 #include <fcntl.h>
 #else
 #include <dlfcn.h>
+#if defined(__APPLE__)
+#include "sa2_apple_compat.h"
+#endif
 #endif
 #include <time.h>
 #include <unistd.h>
@@ -2190,6 +2193,11 @@ bool Player::create_device(const Sa2Record& r, Cat* cat) {
 #if defined(__ANDROID__)
     // android_app.py arm_portable: the app's SDL is lib/<abi>/libSDL3.so (no versioned soname).
     if (void* h = dlopen("libSDL3.so", RTLD_NOW | RTLD_NOLOAD)) dlclose(h);
+#elif defined(__APPLE__)
+    // macOS: the SDL this process runs is the release's lib/libSDL3.0.dylib (by @rpath).
+    Dl_info sdl_info{};
+    if (dladdr(reinterpret_cast<void*>(&SDL_Init), &sdl_info) && sdl_info.dli_fname &&
+        std::strstr(sdl_info.dli_fname, "libSDL3.0.dylib")) {}
 #else
     if (void* h = dlopen("libSDL3.so.0", RTLD_NOW | RTLD_NOLOAD)) dlclose(h);
 #endif
@@ -5344,6 +5352,11 @@ int Player::run() {
         const DWORD n = GetModuleFileNameW(nullptr, self, DWORD(sizeof self / sizeof self[0]));
         if (n > 0 && n < sizeof self / sizeof self[0]) p.path = p.real = fs::path(std::wstring(self, n)).string();
         p.sha256 = p.real.empty() ? "" : sha256_file(p.real);
+#elif defined(__APPLE__)
+        // macOS: no /proc; dyld's path of this executable.
+        char self[4096];
+        if (sa2_self_exe(self, sizeof self) > 0) p.path = p.real = self;
+        p.sha256 = p.real.empty() ? "" : sha256_file(p.real);
 #else
         p.path = "/proc/self/exe";
         std::error_code ec;
@@ -6094,6 +6107,26 @@ int main(int argc, char** argv) {
     if (HMODULE mm = LoadLibraryA("winmm.dll"))
         if (void* begin = reinterpret_cast<void*>(GetProcAddress(mm, "timeBeginPeriod")))
             reinterpret_cast<UINT(WINAPI*)(UINT)>(begin)(1);
+#endif
+#if defined(__APPLE__)
+    // macOS: a virtual Xbox-style pad (an iPhone controller app that macOS presents as an Xbox
+    // Series X controller, 2026-11-24) gave no button or stick event through SDL's HIDAPI Xbox
+    // driver and every one through Apple's GameController framework, so the Xbox HIDAPI driver
+    // is off unless SDL_JOYSTICK_HIDAPI_XBOX says otherwise.
+    setenv("SDL_JOYSTICK_HIDAPI_XBOX", "0", 0);
+#endif
+#if defined(__APPLE__) && SA2_PLAYER_GPU
+    // macOS: SDL_gpu's Vulkan device is MoltenVK's, which the release carries in lib/ beside
+    // libSDL3 (SDL's own search does not look there). An SDL_VULKAN_LIBRARY already set wins.
+    if (!std::getenv("SDL_VULKAN_LIBRARY")) {
+        Dl_info self{};
+        if (dladdr(reinterpret_cast<void*>(&sa2_clear_matrix_main), &self) && self.dli_fname) {
+            std::string dir = self.dli_fname;
+            dir = dir.substr(0, dir.find_last_of('/'));
+            const std::string mvk = dir + "/../lib/libMoltenVK.dylib";
+            if (access(mvk.c_str(), R_OK) == 0) setenv("SDL_VULKAN_LIBRARY", mvk.c_str(), 0);
+        }
+    }
 #endif
 #if SA2_PLAYER_GPU
     // The clear matrix through this binary's own Direct3DCreate9 (the file the second

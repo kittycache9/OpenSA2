@@ -50,7 +50,7 @@ This source repository includes no game executable, assets, or translated game c
 | Windows, x86-64 | Tested development builds on native Windows, including installation and live gameplay. |
 | Android, arm64 | Experimental builds tested on a Galaxy S25 Edge and a Pixel 9 Pro. Touch and external controllers are implemented. |
 | Linux, arm64 | Cross-build and replay work under QEMU. General native-device support is unverified. |
-| macOS | Future work. No supported build or compatibility promise. |
+| macOS, Apple Silicon | Experimental source build tested on one Mac: startup self-test and live play through MoltenVK. No download or support promise. See the [macOS guide](docs/macos.md). |
 
 These are development results, not a claim of full-game parity. Broad stage, boss, and event coverage remains unfinished. See the [status page](docs/status.md) before testing.
 

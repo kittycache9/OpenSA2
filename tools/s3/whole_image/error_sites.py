@@ -80,7 +80,7 @@ def probe(job: tuple[int, bytes]) -> tuple[str, bool]:
     raw = raw + b"\xc3"
     inner = (f"mount --bind {C.REMILL_PREFIX} /usr/local && /usr/local/bin/remill-lift-14 "
              f"--arch x86 --os windows --address {va:#x} --bytes {raw.hex()} --ir_out /dev/stdout")
-    cmd = ["unshare", "-Urm", "--propagation", "unchanged", "sh", "-c", inner]
+    cmd = C.remill_cmd(inner)
     try:
         p = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
     except subprocess.TimeoutExpired:

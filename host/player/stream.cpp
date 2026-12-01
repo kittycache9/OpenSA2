@@ -1,4 +1,8 @@
 // stream.cpp: see stream.h.
+#if defined(__APPLE__)
+#include "sa2_apple_compat.h"
+#define poll(f, n, t) sa2_poll_select(f, n, t)
+#endif
 #include "stream.h"
 
 #define ZSTD_STATIC_LINKING_ONLY
@@ -727,6 +731,9 @@ void Sa2StreamReader::wait_readable() {
 #if defined(__BIONIC__)
     // android_app.py arm_portable: bionic's FILE is opaque (no read-ahead count), so no idle wait.
     if (true) return;
+#elif defined(__APPLE__)
+    // macOS: BSD stdio's read-ahead count is _r.
+    if (!live_ || !idle_hook_ || f_->_r > 0) return;
 #else
     if (!live_ || !idle_hook_ || f_->_IO_read_ptr < f_->_IO_read_end) return;
 #endif

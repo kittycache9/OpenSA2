@@ -17,6 +17,7 @@ written into the repository (AGENTS.md rule 9).
 from __future__ import annotations
 
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -33,7 +34,40 @@ BUILD = OUT / "build"
 EXE = ROOT / "private" / "exe" / "sonic2app-unpacked.exe"
 MAP = GEN / "function-map.json"
 REMILL_PREFIX = ROOT / "private" / "lifters" / "remill" / "usr" / "local"
+if sys.platform == "darwin":
+    # macOS: remill 5.0.7's macOS package (x86_64, run under Rosetta), prepared by
+    # tools/macos/setup_macos.py remill.
+    REMILL_PREFIX = ROOT / "private" / "lifters" / "remill-mac" / "usr" / "local"
 REMILL_INC = REMILL_PREFIX / "include"
+
+
+def remill_mac_semantics_link() -> str:
+    """macOS has no unshare or bind mount. tools/macos/setup_macos.py rewrites the macOS
+    remill-lift-14's built-in /usr/local/share/remill/14/semantics (36 bytes, a fixed-length
+    string) to this per-user path of the same length, and remill_cmd points it at the package."""
+    path = f"/tmp/sa2-remill-uid{os.getuid():07d}"
+    assert len(path + "/semantics") == 36
+    return path
+
+
+def remill_cmd(inner: str) -> list[str]:
+    """The command that runs one `mount --bind {REMILL_PREFIX} /usr/local && /usr/local/bin/remill-lift-14 ...`
+    line: under `unshare -Urm` on Linux, directly on macOS."""
+    if sys.platform != "darwin":
+        return ["unshare", "-Urm", "--propagation", "unchanged", "sh", "-c", inner]
+    head = f"mount --bind {REMILL_PREFIX} /usr/local && /usr/local/bin/remill-lift-14 "
+    if not inner.startswith(head):
+        raise ValueError(f"remill_cmd: unexpected remill line: {inner[:120]}")
+    link = Path(remill_mac_semantics_link())
+    target = REMILL_PREFIX / "share" / "remill" / "14"
+    if link.is_symlink() and link.lstat().st_uid != os.getuid():
+        raise SystemExit(f"remill_cmd: {link} belongs to another user")
+    if not (link.is_symlink() and Path(os.readlink(link)) == target):
+        tmp = link.with_name(link.name + f".{os.getpid()}")
+        tmp.unlink(missing_ok=True)
+        tmp.symlink_to(target)
+        os.replace(tmp, link)
+    return ["sh", "-c", f"{REMILL_PREFIX}/bin/remill-lift-14 " + inner[len(head):]]
 
 # The two helpers design 3.4 mandates. `--helper-ll` (PC24 significand rounding)
 # was always wired; `--int-helper-ll` (the FIST/FISTP helper) was silently absent

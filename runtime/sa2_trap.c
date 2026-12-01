@@ -13,6 +13,9 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <malloc.h>     /* _resetstkoflw */
+#elif defined(__APPLE__) && defined(__aarch64__)
+/* macOS on Apple Silicon (docs/macos.md): Darwin's signals and sigsetjmp are the Linux backend's;
+ * only the signal context's layout, the thread id and name and the image bounds differ (below). */
 #elif !defined(__linux__) || !(defined(__x86_64__) || defined(__aarch64__))
 #error "sa2_trap.c is the Linux backend for x86-64 and aarch64; this host has no trap backend"
 #endif
@@ -23,7 +26,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#if !defined(_WIN32)
+#if defined(__APPLE__)
+#include <mach-o/getsect.h>
+#include <pthread.h>
+#include <sys/ucontext.h>
+#elif !defined(_WIN32)
 #include <sys/prctl.h>
 #include <sys/syscall.h>
 #include <ucontext.h>
@@ -97,6 +104,10 @@ static uintptr_t uc_sp(const void *uc) { return (uintptr_t)((const ucontext_t *)
 #define SA2_PC_NAME " pc 0x"
 static uintptr_t uc_pc(const void *uc) { return (uintptr_t)((const ucontext_t *)uc)->uc_mcontext.pc; }
 static uintptr_t uc_sp(const void *uc) { return (uintptr_t)((const ucontext_t *)uc)->uc_mcontext.sp; }
+#elif defined(__APPLE__) && defined(__aarch64__)
+#define SA2_PC_NAME " pc 0x"
+static uintptr_t uc_pc(const void *uc) { return (uintptr_t)((const ucontext_t *)uc)->uc_mcontext->__ss.__pc; }
+static uintptr_t uc_sp(const void *uc) { return (uintptr_t)((const ucontext_t *)uc)->uc_mcontext->__ss.__sp; }
 #else
 #error "sa2_trap.c: no signal-context accessors for this host"
 #endif
@@ -123,6 +134,13 @@ int sa2_trap_host_call_precedes(uintptr_t ret) {
 }
 
 #if !defined(_WIN32)
+#if defined(__APPLE__)
+/* macOS: the binary's load address and the end of its text (dyld's, set when the handlers are
+ * installed), and the thread's id and name (pthread's), where Linux reads the linker's symbols,
+ * gettid and prctl in the handler below. */
+extern const char __dso_handle[];
+static uintptr_t g_text_end;
+#endif
 static void on_fault(int sig, siginfo_t *si, void *uc) {
     (void)sig;
     if (!g_window && g_reporting) {
@@ -152,21 +170,36 @@ static void on_fault(int sig, siginfo_t *si, void *uc) {
         const char lr[] = " lr 0x";
         memcpy(msg + n, lr, sizeof lr - 1);
         n += sizeof lr - 1;
+#if defined(__APPLE__)
+        v = (uintptr_t)((ucontext_t *)uc)->uc_mcontext->__ss.__lr;
+#else
         v = (uintptr_t)((ucontext_t *)uc)->uc_mcontext.regs[30];
+#endif
         for (int sh = (int)sizeof v * 8 - 4; sh >= 0; sh -= 4)
             msg[n++] = "0123456789abcdef"[(v >> sh) & 15u];
 #endif
         const char base[] = " image 0x";
         memcpy(msg + n, base, sizeof base - 1);
         n += sizeof base - 1;
+#if defined(__APPLE__)
+        const uintptr_t image_start = (uintptr_t)__dso_handle;
+        v = image_start;
+#else
         extern char __ehdr_start;       /* the binary's own load address */
         v = (uintptr_t)&__ehdr_start;
+#endif
         for (int sh = (int)sizeof v * 8 - 4; sh >= 0; sh -= 4)
             msg[n++] = "0123456789abcdef"[(v >> sh) & 15u];
         const char tid[] = " thread ";
         memcpy(msg + n, tid, sizeof tid - 1);
         n += sizeof tid - 1;
+#if defined(__APPLE__)
+        uint64_t tid64 = 0;
+        pthread_threadid_np(NULL, &tid64);
+        long t = (long)tid64;
+#else
         long t = (long)syscall(SYS_gettid);
+#endif
         char d[24];
         int k = 0;
         do { d[k++] = (char)('0' + t % 10); t /= 10; } while (t && k < 20);
@@ -174,7 +207,11 @@ static void on_fault(int sig, siginfo_t *si, void *uc) {
         /* And its name: the runtime's own threads are named (the stall watch is "sa2-stall"), and a
          * guest thread carries the process's. */
         char comm[17] = {0};
+#if defined(__APPLE__)
+        if (pthread_getname_np(pthread_self(), comm, sizeof comm) == 0 && comm[0]) {
+#else
         if (prctl(PR_GET_NAME, comm, 0, 0, 0) == 0 && comm[0]) {
+#endif
             msg[n++] = ' ';
             msg[n++] = '(';
             for (int c = 0; c < 16 && comm[c]; c++) msg[n++] = comm[c];
@@ -187,7 +224,9 @@ static void on_fault(int sig, siginfo_t *si, void *uc) {
          * which the build has none of. A fault in the report writer's string
          * routine said where it was and not who called it (2026-09-23). The
          * call test keeps out pointers to .rodata, which the same range holds. */
+#if !defined(__APPLE__)
         extern char etext;
+#endif
         const uintptr_t *sp = (const uintptr_t *)uc_sp(uc);
         n = 0;
         const char callers[] = " callers";
@@ -196,7 +235,11 @@ static void on_fault(int sig, siginfo_t *si, void *uc) {
         g_reporting = 1;
         for (int w = 0, found = 0; w < 96 && found < 6; w++) {
             v = sp[w];
+#if defined(__APPLE__)
+            if (v < image_start + 8u || v >= g_text_end) continue;
+#else
             if (v < (uintptr_t)&__ehdr_start + 8u || v >= (uintptr_t)&etext) continue;
+#endif
             if (!sa2_trap_host_call_precedes(v))
                 continue;
             msg[n++] = ' ';
@@ -265,6 +308,13 @@ void sa2_trap_thread_fini(void) {
 }
 
 void sa2_trap_install_handlers(void) {
+#if defined(__APPLE__)
+    {
+        unsigned long size = 0;
+        const uint8_t *text = getsectiondata((const struct mach_header_64 *)__dso_handle, "__TEXT", "__text", &size);
+        g_text_end = text ? (uintptr_t)text + size : (uintptr_t)__dso_handle;
+    }
+#endif
     static uint8_t altstack[1 << 16];
     stack_t ss = {altstack, 0, sizeof altstack};
     sigaltstack(&ss, NULL);

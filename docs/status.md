@@ -14,7 +14,7 @@ Claims on this page use the [method's claim vocabulary](method/principles.md#cla
 | Windows, x86-64 | Native installation, startup, and live gameplay. | Tested on native Windows as well as under Wine during development. Wider hardware coverage is unfinished. |
 | Android, arm64 | Touch gameplay on a Galaxy S25 Edge and a Pixel 9 Pro. External-controller input is implemented. | Experimental device testing. GPU behavior, temperature, and the game path can affect results. |
 | Linux, arm64 | Cross builds and registered replays under QEMU. | No general native-hardware support claim. |
-| macOS | Shader-conversion and portability work remain. | Future work with no supported build. |
+| macOS, Apple Silicon | A source build ([macOS guide](macos.md)) on one Mac (Apple M5, macOS 26.6): the startup self-test, and live play of menus and part of a stage with a controller, through SDL3's GPU API on MoltenVK. | Experimental. No download and no compatibility claim beyond the tested path. |
 
 ## What is implemented
 

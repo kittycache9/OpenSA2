@@ -256,7 +256,21 @@ struct Ws {
     static constexpr Sock kNone = -1;
     bool ok = true;
     std::string why;
+#if defined(__APPLE__)
+    Sock socket(int type) {
+        const int s = ::socket(AF_INET, type, 0);
+        if (s >= 0) {
+            (void)fcntl(s, F_SETFD, FD_CLOEXEC);
+            const int one = 1;
+            (void)setsockopt(s, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof one);
+        }
+        return s;
+    }
+    static constexpr int kNoSignal = 0;  // SO_NOSIGPIPE above stands in for MSG_NOSIGNAL
+#else
     Sock socket(int type) { return ::socket(AF_INET, type | SOCK_CLOEXEC, 0); }
+    static constexpr int kNoSignal = MSG_NOSIGNAL;
+#endif
     void close(Sock s) { ::close(s); }
     bool nonblocking(Sock s) { return fcntl(s, F_SETFL, fcntl(s, F_GETFL) | O_NONBLOCK) == 0; }
     int connect(Sock s, const sockaddr_in& a) {
@@ -271,9 +285,9 @@ struct Ws {
         if ((p.revents & (POLLERR | POLLHUP)) || getsockopt(s, SOL_SOCKET, SO_ERROR, &err, &n) != 0 || err) return -1;
         return 1;
     }
-    bool send(Sock s, const std::string& m) { return ::send(s, m.data(), m.size(), MSG_NOSIGNAL) == ssize_t(m.size()); }
+    bool send(Sock s, const std::string& m) { return ::send(s, m.data(), m.size(), kNoSignal) == ssize_t(m.size()); }
     void sendto(Sock s, const uint8_t* b, size_t n, const sockaddr_in& a) {
-        ::sendto(s, b, n, MSG_NOSIGNAL, reinterpret_cast<const sockaddr*>(&a), sizeof a);
+        ::sendto(s, b, n, kNoSignal, reinterpret_cast<const sockaddr*>(&a), sizeof a);
     }
     int recv(Sock s, char* b, int n) {
         const ssize_t got = ::recv(s, b, size_t(n), MSG_DONTWAIT);
